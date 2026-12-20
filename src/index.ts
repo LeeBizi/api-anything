@@ -42,4 +42,5 @@ export {
   type Trigger,
 } from "./spec.js";
 export { exportSite, listSites, loadSite, saveSite } from "./store.js";
+export type { SummaryView } from "./summary.js";
 export type { CaptureResult, Exchange, StoredCookie, TriggerStep } from "./types.js";

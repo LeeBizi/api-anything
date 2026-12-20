@@ -119,6 +119,7 @@ const MORE = object(
     offset: { type: "integer", minimum: 0 },
     format: oneOf(["json"]),
     fields: strings,
+    summary: object({ rowsAt: str, groupBy: str, measure: str, top: count }),
     maxChars: { type: "integer" },
   },
   ["resultId", "offset"],

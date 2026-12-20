@@ -127,7 +127,7 @@ export const HELP: Readonly<Record<string, string>> = {
   so nothing shows the server reads those params (publish refuses the op until it does).
   An op whose captured response is a bot challenge, a sign-in page, a rate limit or a server failure
   is not saved.`,
-  call: `api-anything call <site> <op> [k=v ...] [--json <args-object>] [--file name=@path ...] [--files-dir <dir>] [--fields a,b] [--max-chars n] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--allow-writes] [--again] [--idempotency-key <k>] [--max-tier 1|2|3] [--force] [--dry]
+  call: `api-anything call <site> <op> [k=v ...] [--json <args-object>] [--file name=@path ...] [--files-dir <dir>] [--fields a,b | --summary <json>] [--max-chars n] [--max-age <duration>] [--changes] [--changes-only] [--watch <name>] [--min-interval <duration>] [--allow-writes] [--again] [--idempotency-key <k>] [--max-tier 1|2|3] [--force] [--dry]
   Calls an operation: {ok, class, data, tier, healed?, heal?, ms, next?}; a failure also says retry
   (safe, after_wait, after_fix, no), retryAfterMs and nextCall, and a write says write (not_sent,
   not_applied, accepted, may_have_applied, applied: its readback found it). A paged read says
@@ -136,6 +136,7 @@ export const HELP: Readonly<Record<string, string>> = {
   request with credentials redacted.
   --json -         read the args object from stdin (at most 4 MiB); k=v args override its keys
   --fields a,b     project each extracted item (pick paths, including name=path); not site args
+  --summary <json> replace rows with counts and optional grouping/numeric stats (rowsAt, groupBy, measure, top)
   --max-chars n    data budget, 256 to 200000 JSON characters (default 20000)
   A cut answer has resultId, more and truncation: what was kept against the total and the cap, with
   no sentence to parse; retrieve the rest locally with api-anything result, not nextPage.
@@ -173,9 +174,9 @@ export const HELP: Readonly<Record<string, string>> = {
   be installed (pull one first). Writes answer input: "writes are not batched". --max-age, --changes,
   --changes-only and --watch apply to every item, as for call, and --min-interval as it does there.
   Exit 0 if every item is ok, otherwise 1. Failures do not stop later items.`,
-  result: `api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n] [--format json]
+  result: `api-anything result <resultId> [--offset n] [--fields a,b | --summary <json>] [--max-chars n] [--format json]
   Reads a kept answer locally, with no site request or spec change. offset is an item index.
-  Use the fields/maxChars/format in more to continue the same view. fields uses call's pick paths.
+  Use the fields/summary/maxChars/format in more to continue the same view. fields uses call's pick paths.
   With --format json, data is a serialized-JSON fragment and offset counts characters: concatenate
   fragments and JSON.parse once complete. This recovers oversized single items and objects.
   Answers expire after 15 minutes, or sooner when 20 newer answers displace them.`,
@@ -398,7 +399,7 @@ export const usage = (version: string) =>
   api-anything add <site> <op> (--trigger <url-template> | --har <file>) --example k=v [--example2 k=v] [--write]
   api-anything call <site> <op> [k=v ...] [--file name=@path] [--allow-writes]
   api-anything batch [--input <file> | -] [--concurrency 1..4] [--limit 1..200]
-  api-anything result <resultId> [--offset n] [--fields a,b] [--max-chars n]
+  api-anything result <resultId> [--offset n] [--fields a,b | --summary <json>] [--max-chars n]
   api-anything inspect <captureId> [<requestId>]
   api-anything context "<words | domain | url>" [--budget n] [--site s]
   api-anything search <words|domain> | pull <site> | publish <site> [--yes]

@@ -206,6 +206,7 @@ const OPTIONS = {
   pick: { type: "string" },
   fields: { type: "string" },
   "max-chars": { type: "string" },
+  summary: { type: "string" },
   "max-age": { type: "string" },
   "min-interval": { type: "string" },
   changes: { type: "boolean" },
@@ -1029,12 +1030,21 @@ function minInterval(v: Parsed["v"], command: string): number | undefined {
 
 async function callView(v: Parsed["v"]): Promise<ResultView> {
   const { viewProblem } = await import("./results.js");
+  let summary: ResultView["summary"];
+  if (v.summary !== undefined) {
+    try {
+      summary = JSON.parse(v.summary);
+    } catch {
+      throw new Fail("--summary must be a JSON object", "see api-anything call --help");
+    }
+  }
   const view = {
+    ...(summary !== undefined ? { summary } : {}),
     ...(v.fields !== undefined ? { fields: splitPick(v.fields) } : {}),
     ...(v["max-chars"] !== undefined ? { maxChars: Number(v["max-chars"]) } : {}),
   };
   const problem = viewProblem(view);
-  if (problem) throw new Fail(problem, "use --fields a,b and --max-chars 256..200000");
+  if (problem) throw new Fail(problem, "use --fields a,b or --summary with a JSON object, and --max-chars 256..200000");
   return view;
 }
 
@@ -2146,6 +2156,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "dry",
       "fields",
       "max-chars",
+      "summary",
       "max-age",
       "min-interval",
       "changes",
@@ -2153,7 +2164,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "watch",
     ],
   },
-  result: { run: cmdResult, flags: ["offset", "fields", "max-chars", "format"] },
+  result: { run: cmdResult, flags: ["offset", "fields", "max-chars", "summary", "format"] },
   verify: { run: cmdVerify, flags: ["user", "strict"] },
   check: { run: cmdCheck, flags: ["expect", "purpose"] },
   readback: { run: cmdReadback, flags: ["find"] },

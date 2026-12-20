@@ -1,6 +1,7 @@
 /** Bounded, ordered reads. Every attempt uses call()'s pacing, cool-downs and tier ladder. */
 import { z } from "zod";
 import { type CallOptions, type CallResult, call } from "./execute.js";
+import { SummarySchema } from "./summary.js";
 
 export const BATCH_MAX = 200;
 export const BATCH_CONCURRENCY = 4;
@@ -10,7 +11,13 @@ export const BatchItemSchema = z.object({
   op: z.string().min(1),
   args: z.record(z.string(), z.unknown()).optional(),
   /** shapes this item's answer, as call_operation's view: checked by call() */
-  view: z.object({ fields: z.array(z.string()).optional(), maxChars: z.number().optional() }).optional(),
+  view: z
+    .object({
+      fields: z.array(z.string()).optional(),
+      maxChars: z.number().optional(),
+      summary: SummarySchema.optional(),
+    })
+    .optional(),
 });
 export type BatchItem = z.infer<typeof BatchItemSchema>;
 export type BatchResult = CallResult & { id: string | number; site: string; op: string };

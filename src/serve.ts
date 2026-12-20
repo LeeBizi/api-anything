@@ -187,6 +187,7 @@ function resultsRequest(a: Record<string, unknown>): NextRequest | undefined {
   if (typeof a.offset === "number") q.set("offset", String(a.offset));
   if (Array.isArray(a.fields) && a.fields.length) q.set("fields", a.fields.join(","));
   if (typeof a.maxChars === "number") q.set("maxChars", String(a.maxChars));
+  if (isObject(a.summary)) q.set("summary", JSON.stringify(a.summary));
   if (typeof a.format === "string") q.set("format", a.format);
   const query = q.toString();
   return { method: "GET", path: `/v1/results/${seg(a.resultId)}${query ? `?${query}` : ""}` };
@@ -512,8 +513,17 @@ export async function serve(o: ServeOptions = {}): Promise<Served> {
         ?.split(",")
         .map((f) => f.trim())
         .filter(Boolean);
+      let summary: unknown;
+      if (q.has("summary")) {
+        try {
+          summary = JSON.parse(q.get("summary")!);
+        } catch {
+          throw new HttpError(400, "summary must be a JSON object");
+        }
+      }
       return runTool(res, "get_result", {
         resultId: a,
+        ...(q.has("summary") ? { summary } : {}),
         ...(q.has("offset") ? { offset: num("offset") } : {}),
         ...(q.has("maxChars") ? { maxChars: num("maxChars") } : {}),
         ...(fields?.length ? { fields } : {}),

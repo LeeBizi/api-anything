@@ -5,12 +5,14 @@ import { join } from "node:path";
 import { capOutput, pick, pickEntry, splitRegex, type Truncation } from "./extract.js";
 import { isSealedText, MAGIC, readSealed, sealing, writeSealed } from "./seal.js";
 import { home, withLock, writePrivate } from "./session.js";
+import { SummarySchema, type SummaryView, summarize } from "./summary.js";
 
 export type { Truncation };
 
 export interface ResultView {
   fields?: string[];
   maxChars?: number;
+  summary?: SummaryView;
 }
 
 export interface ResultCursor extends ResultView {
@@ -137,6 +139,11 @@ export function viewProblem(view: ResultView | undefined): string | undefined {
     (!Number.isInteger(view.maxChars) || view.maxChars < MIN_RESULT_CHARS || view.maxChars > MAX_RESULT_CHARS)
   )
     return `view.maxChars must be an integer from ${MIN_RESULT_CHARS} to ${MAX_RESULT_CHARS}`;
+  if (view.summary !== undefined) {
+    if (view.fields !== undefined) return "view.summary cannot be combined with view.fields";
+    if (!SummarySchema.safeParse(view.summary).success)
+      return "invalid view.summary: use rowsAt, groupBy, measure (single paths), and top (1..25, requires groupBy)";
+  }
   if (view.fields !== undefined) {
     if (
       !Array.isArray(view.fields) ||
@@ -164,7 +171,8 @@ export function viewProblem(view: ResultView | undefined): string | undefined {
 // A view must not drop items whose selected fields are absent: offsets name the original items.
 const project = (value: unknown, fields?: string[]): unknown => (fields ? pick(value, fields, true) : value);
 /** What a view's fields leave of an answer, before any cap: for a list, one entry per item. */
-export const projectView = (value: unknown, view?: ResultView): unknown => project(value, view?.fields);
+export const projectView = (value: unknown, view?: ResultView): unknown =>
+  view?.summary ? summarize(value, view.summary) : project(value, view?.fields);
 
 // A call-only host offers no get_result or maxChars, so its note names only what a caller can change.
 const HOST_HINT = "pass fields to keep fewer fields per item, or narrow the arguments";
@@ -211,6 +219,7 @@ function cursor(id: string, r: ReturnType<typeof slice>, view: ResultView): Resu
             offset: next,
             ...(format ? { format } : {}),
             ...(view.fields ? { fields: view.fields } : {}),
+            ...(view.summary ? { summary: view.summary } : {}),
             ...(view.maxChars !== undefined ? { maxChars: view.maxChars } : {}),
           },
           truncated: `${out.truncated}; use get_result with more (CLI: api-anything result ${id}), or fields/maxChars to reshape the kept answer; no site request`,
@@ -249,7 +258,7 @@ function tidy(now: number): void {
 
 /** Call only after classification, extraction, and any write readback have finished. */
 export function resultView(value: unknown, view: ResultView = {}, now = Date.now(), callOnly = false): ResultSlice {
-  const r = slice(project(value, view.fields), view, callOnly ? HOST_HINT : undefined);
+  const r = slice(projectView(value, view), view, callOnly ? HOST_HINT : undefined);
   const { next: _next, format: _format, ...out } = r;
   // Nothing continues a call-only answer, so none is kept for it.
   if (callOnly) return out;
@@ -294,7 +303,7 @@ export function getResult(
       const kept = alive(now, sealed);
       const found = kept.find((r) => r.id === id);
       if (!found) return { ok: false, class: "input", reason: "result not found, expired, or evicted" };
-      const value = project(found.data, opts.fields);
+      const value = projectView(found.data, opts);
       if (!Array.isArray(value) && opts.format !== "json" && (opts.offset ?? 0) !== 0)
         return {
           ok: false,

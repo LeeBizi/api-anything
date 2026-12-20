@@ -1790,13 +1790,17 @@ async function callOperation(
   namedReadback = false,
 ): Promise<CallResult> {
   const t0 = Date.now();
-  const problem = viewProblem(opts.view);
+  const problem =
+    viewProblem(opts.view) ??
+    (opts.view?.summary && (opts.changes || opts.changesOnly || opts.watch !== undefined)
+      ? "view.summary cannot be combined with changes, changesOnly, or watch"
+      : undefined);
   if (problem)
     return {
       ok: false,
       class: "input",
       reason: problem,
-      next: "check view.fields and view.maxChars; do not put them in the site's args",
+      next: "check view.fields, view.summary and view.maxChars; do not put them in the site's args",
       retry: "after_fix",
       ms: Date.now() - t0,
     };

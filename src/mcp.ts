@@ -64,6 +64,7 @@ import { KEEP_SNAPSHOT_MS } from "./snapshots.js";
 import { type Operation, type Paging, readbackName } from "./spec.js";
 import { status } from "./status.js";
 import { listResolved, listSites, loadSite, siteNotes } from "./store.js";
+import { SummarySchema } from "./summary.js";
 import { VERSION } from "./version.js";
 import { badAddress, SHARED_NOTE } from "./vet.js";
 
@@ -85,6 +86,9 @@ const WAIT_MS = 25_000;
 /** A sign-in window nobody closes is closed after this, so it does not hold the browser profile forever. */
 const WINDOW_MS = 10 * 60_000;
 const viewSchema = z.object({
+  summary: SummarySchema.optional().describe(
+    "summarize the rows returned by this response, instead of returning each row",
+  ),
   fields: z
     .array(z.string().min(1).max(512))
     .min(1)
@@ -1038,7 +1042,7 @@ export function createToolset({
 
   const RESULT =
     "Returns {ok, class, data, tier, healed?, heal?, ms, reason?, next?, nextCall?, retry?, retryAfterMs?, write?, nextPage?, hasMore?}; a list of two or more records comes back as data {columns, rows} when that shortens the JSON (one row per item, null for a missing field); otherwise it stays a list. `reason` also explains a slow success. On failure follow `next` (nextCall is the same step as data, with the tool to use) at most once, then stop and report. `retry` says whether to send the same call again: safe, after_wait (retryAfterMs), after_fix (once the step is done) or no. An op that pages (list_operations: pages) answers nextPage, the value its paging param takes for the next page, and hasMore (false: the last page). A call that repaired the op (healed: true) says how in heal {strategy, changes}: tell the user it healed and what changed in its request (a human can undo it with api-anything revert <site> <op>). A call still running after about 25 s answers class pending with a job: call get_job with it. " +
-    " view {fields?, maxChars?} shapes output after classification/extraction, separately from site args. A cut answer has resultId and more: call get_result with more to recover it locally, not nextPage (which skips to the site's next page). " +
+    " view {fields?, summary?, maxChars?} shapes output after classification/extraction, separately from site args. Summary returns counts and optional group or numeric statistics for this page only. A cut answer has resultId and more: call get_result with more to recover it locally, not nextPage (which skips to the site's next page). " +
     "A rate answer with budget: true is the site's own request budget, spent: nothing was sent; wait retryAfterMs. " +
     UNTRUSTED_NOTE;
 
@@ -1105,7 +1109,7 @@ export function createToolset({
     "get_result",
     {
       description:
-        "Read or reshape a kept extracted answer locally, without requesting the site. Pass more unchanged to continue, or resultId and fields/maxChars to reproject from the start. offset counts items; with format json it counts characters and data is a JSON fragment (encoding json): concatenate fragments, then JSON.parse. Kept for 15 minutes, at most 20 answers. Changing fields in JSON-fragment mode requires restarting at offset 0.",
+        "Read or reshape a kept extracted answer locally, without requesting the site. Pass more unchanged to continue, or resultId and fields, summary or maxChars to reshape from the start. offset counts items; with format json it counts characters and data is a JSON fragment (encoding json): concatenate fragments, then JSON.parse. Kept for 15 minutes, at most 20 answers. Changing fields in JSON-fragment mode requires restarting at offset 0.",
       inputSchema: INPUT.getResult,
       outputSchema: OUTPUT.getResult,
       annotations: LOCAL_HINTS,

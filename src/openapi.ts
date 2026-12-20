@@ -242,6 +242,7 @@ export function openApiDocument(tools: Toolset, o: OpenApiOptions): JsonSchema {
           pathParam("resultId", "a cut answer's resultId"),
           queryParam("offset", { type: "integer", minimum: 0 }, "items to skip"),
           queryParam("fields", { type: "string" }, "comma-separated paths to pick per item"),
+          queryParam("summary", { type: "string" }, "summary view as a JSON object"),
           queryParam("maxChars", { type: "integer" }, "JSON data budget"),
         ],
         responses: { "200": json(rest(getResultSchema())), ...errors },
