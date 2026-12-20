@@ -24,6 +24,7 @@ import {
   splitRegex,
   tagsOf,
 } from "./extract.js";
+import { decodePagingCursor } from "./paging.js";
 import { diagnosticText } from "./secrets.js";
 import type { Operation, ResponseSpec } from "./spec.js";
 import { readsAsEventStream, type StreamEvent } from "./stream.js";
@@ -1174,8 +1175,10 @@ function pageOf(op: Operation, read: Reads): Pick<Judged, "nextPage" | "hasMore"
   try {
     const whole = res.format === "embedded" ? res.embedded && read.embedded() : read.json();
     // `path~regex` reads the cursor out of a string (a next-page URL); null, "" or false there is still the last page
-    const raw = getPath(whole, splitRegex(at).path);
-    const v = raw === null || raw === "" || raw === false ? raw : getPathRegex(whole, at);
+    const { path, regex } = splitRegex(at);
+    const raw = getPath(whole, path);
+    const picked = raw === null || raw === "" || raw === false ? raw : getPathRegex(whole, at);
+    const v = typeof picked === "string" ? decodePagingCursor(picked, regex) : picked;
     if ((typeof v === "string" && v !== "") || (typeof v === "number" && Number.isFinite(v)))
       return { nextPage: v, hasMore: true };
     return v === null || v === "" || v === false ? { hasMore: false } : {};

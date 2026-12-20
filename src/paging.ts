@@ -4,7 +4,7 @@
  * cursor, whole or as a query param of a next-page URL. With no cursor in the answer, a value that
  * counts up by one is a page number.
  */
-import { asText, getAt, type Leaf, setAt, walk } from "./codec.js";
+import { asText, decodeQueryValue, getAt, type Leaf, setAt, walk } from "./codec.js";
 import { escapeRe, innerJson, parseBody, step } from "./extract.js";
 import type { Args } from "./learn.js";
 import type { Operation, Paging } from "./spec.js";
@@ -130,6 +130,17 @@ function nameAt(steps: string[]): string | undefined {
   return undefined;
 }
 
+const QUERY_PREFIX = "[?&]";
+const QUERY_SUFFIX = "=([^&#]*)";
+const queryCursorPattern = (key: string) => `${QUERY_PREFIX}${escapeRe(key)}${QUERY_SUFFIX}`;
+
+/** Only the literal query-param pattern emitted by capture has query encoding semantics. */
+export function decodePagingCursor(value: string, regex: string | undefined): string {
+  if (!regex?.startsWith(QUERY_PREFIX) || !regex.endsWith(QUERY_SUFFIX)) return value;
+  const key = regex.slice(QUERY_PREFIX.length, -QUERY_SUFFIX.length).replace(/\\(.)/g, "$1");
+  return key && regex === queryCursorPattern(key) ? decodeQueryValue(value) : value;
+}
+
 /** Where `first`'s answer gives `value`: a path to it, or `path~regex` into a next-page URL that carries it as `key`. */
 function nextAt(first: Exchange, value: string, steps: string[]): string | undefined {
   const answer = answerOf(first.response);
@@ -143,11 +154,16 @@ function nextAt(first: Exchange, value: string, steps: string[]): string | undef
   // a next-page URL (`"?page=2&q=x"`): the cursor is its query param, read out by a regex
   const key = steps.length === 1 ? /^(?:query|form)(?:\[\d+\])?:(.+)$/.exec(steps[0]!)?.[1] : undefined;
   if (!key) return undefined;
-  const pair = new RegExp(
-    `[?&]${escapeRe(key)}=(?:${escapeRe(value)}|${escapeRe(encodeURIComponent(value))})(?:[&#]|$)`,
+  const pattern = queryCursorPattern(key);
+  const pair = new RegExp(pattern);
+  const url = best(
+    pathsWhere(root, (v, p) => {
+      if (typeof v !== "string" || !named(p)) return false;
+      const cursor = pair.exec(v.split("#", 1)[0]!)?.[1];
+      return cursor !== undefined && decodeQueryValue(cursor) === value;
+    }),
   );
-  const url = best(pathsWhere(root, (v, p) => typeof v === "string" && pair.test(v) && named(p)));
-  return url && `${url}~[?&]${escapeRe(key)}=([^&#]*)`;
+  return url && `${url}~${pattern}`;
 }
 
 /** What `request` tells about paging after `first`, if they are two pages of one list. */

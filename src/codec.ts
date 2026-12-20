@@ -165,6 +165,9 @@ function decode(raw: string, plusIsSpace: boolean): string {
   }
 }
 
+/** Decode a wire-format query or form value the same way as a request slot. */
+export const decodeQueryValue = (raw: string): string => decode(raw, true);
+
 /** Raw text cut into pieces that each decode to one character; undefined when it does not decode. */
 function units(raw: string, plusIsSpace: boolean): { raw: string; text: string }[] | undefined {
   const out: { raw: string; text: string }[] = [];
