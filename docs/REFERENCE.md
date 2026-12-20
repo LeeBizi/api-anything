@@ -235,7 +235,9 @@ requests can look like pages of a list.
 When the answer gives the next page as a URL rather than a value (crates.io's
 `meta.next_page: "?per_page=10&q=reqwest&page=2"`), read the value out of it with `path~regex`, as
 `--pick` does: `--paging 'page=meta.next_page~[?&]page=([^&#]*)'` returns `nextPage: "2"`. `capture`
-suggests this form when it finds the value inside such a string.
+suggests this form when it finds the value inside such a string. This exact query-parameter pattern
+decodes the value once (for example, `a%2Bb` becomes `a+b`); the request builder handles encoding it
+again when you pass it as the next page's argument. Other regexes and plain paths keep the value as read.
 
 `learn` (and MCP `learn_site`) takes `--steps` and `--paging` too (`steps` and `paging` over MCP).
 With steps that load page 2, a cursor-paged list that both of its runs page the same way is learned
