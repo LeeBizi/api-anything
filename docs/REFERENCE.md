@@ -802,8 +802,11 @@ expressions). Only finite numbers contribute numeric stats; numeric strings are 
 Totals cover the rows in this **one extracted response**, not the whole site or further pages.
 A non-list returns `rows: null` with a reason; an empty list returns `rows: 0`.
 
-Groups are ranked by count, with first appearance breaking ties. `top` defaults to 10 and accepts
-1–25. Null, booleans, finite numbers and strings up to 128 characters are valid group keys.
+Groups are ranked by count by default (`orderBy: "count"`). Use `orderBy: "sum"` with `groupBy`
+and a numeric `measure` to rank by total instead: for example,
+`{ "groupBy": "content_type", "measure": "download_count", "orderBy": "sum", "top": 3 }`.
+Both sort highest first and use first appearance to break ties. Groups without a finite measured
+sum sort last, including after any negative sums. `top` defaults to 10 and accepts 1–25. Null, booleans, finite numbers and strings up to 128 characters are valid group keys.
 `missingGroupRows` counts rows without a valid key; `otherRows` counts grouped rows omitted from
 the result. Above 1,000 tracked groups the list ranks tracked groups only;
 `untrackedGroupRows` (included in `otherRows`) counts rows whose key was not tracked.
