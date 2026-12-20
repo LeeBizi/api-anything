@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { judge } from "../src/classify.js";
+import { buildRequest } from "../src/http.js";
 import { pagingHints, standIn } from "../src/paging.js";
 import { parseSite } from "../src/spec.js";
 import type { Exchange } from "../src/types.js";
@@ -87,6 +88,16 @@ test("a page number the answer gives as a next-page URL is read out of it with p
   assert.deepEqual(numbered?.paging, { param: "p" });
 });
 
+test("capture matches a URL query cursor by its decoded value, not its spelling", () => {
+  const page = (next: string | null) => ({ items: [{ id: "one" }], meta: { next } });
+  const [hint] = pagingHints([
+    ex(`${API}/books?cursor.v1=`, page("?cursor.v1=caf%c3%a9+au%2Blait")),
+    ex(`${API}/books?cursor.v1=caf%C3%A9%20au%2Blait`, page(null)),
+  ]);
+  assert.equal(hint?.value, "café au+lait");
+  assert.deepEqual(hint?.paging, { param: "cursor.v1", next: "meta.next~[?&]cursor\\.v1=([^&#]*)" });
+});
+
 test("no paging: another item linked from the first, two places changed, or a value found only by chance", () => {
   const item = (id: string, related: string[]) => ({ item: { id, related: related.map((r) => ({ id: r })) } });
   assert.deepEqual(
@@ -145,6 +156,29 @@ test("a cursor read with path~regex: nextPage is group 1, and null or no URL the
   assert.deepEqual([judge(op, answer(null)).hasMore, judge(op, answer(null)).nextPage], [false, undefined]);
   // a URL without the param says nothing: a moved param must not read as the last page
   assert.deepEqual([judge(op, answer("?q=x")).hasMore, judge(op, answer("?q=x")).nextPage], [undefined, undefined]);
+  // The cursor is a logical value, not already-encoded wire text. When used in the next request
+  // the request builder must encode it once, including literal percent signs and plus signs.
+  for (const [encoded, value] of [
+    ["a%2Bb%3D", "a+b="],
+    ["a%252Bb", "a%2Bb"],
+    ["caf%C3%A9+au+lait", "café au lait"],
+  ]) {
+    const { nextPage, hasMore } = judge(op, answer(`?q=x&page=${encoded}#results`));
+    assert.deepEqual([nextPage, hasMore], [value, true]);
+    const req = buildRequest(op, { q: "x", page: nextPage }, { cookies: [], values: {} });
+    assert.equal(new URL(req.url).searchParams.get("page"), value);
+  }
+
+  const escapedKey = { ...op, paging: { param: "page", next: "meta.next_page~[?&]page\\.v1=([^&#]*)" } };
+  assert.equal(judge(escapedKey, answer("?page.v1=a%2Bb")).nextPage, "a+b");
+
+  // Scalar cursors and arbitrary extraction regexes can carry literal percent text.
+  for (const [next, raw] of [
+    ["meta.next_page", "a%2Bb"],
+    ["meta.next_page~cursor:(.+)", "cursor:a%2Bb"],
+  ]) {
+    assert.equal(judge({ ...op, paging: { param: "page", next } }, answer(raw)).nextPage, "a%2Bb");
+  }
 });
 
 test("a short page value gets a stand-in at the place paging found, and the op gets each run's own value back", () => {
