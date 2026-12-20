@@ -789,6 +789,29 @@ view refuses as `input`), per item; empty projections stay `{}` so indexes do no
 extraction/pick happen first. A view cannot restore fields that recipe discarded.
 `maxChars` must be an integer from 256 to 200,000 and caps `data`, not its envelope.
 
+To return counts and numeric statistics instead of rows, use a **summary view**:
+
+```sh
+api-anything call <site> <op> --summary '{"groupBy":"state","measure":"price","top":5}'
+```
+
+MCP and the TypeScript library accept `view: {summary: {groupBy: "state", measure: "price", top: 5}}`;
+the HTTP call body accepts the same view. An empty summary object counts rows. `rowsAt` selects
+a nested list; otherwise this uses the top-level array. All paths select one value (no wildcards or
+expressions). Only finite numbers contribute numeric stats; numeric strings are not coerced.
+Totals cover the rows in this **one extracted response**, not the whole site or further pages.
+A non-list returns `rows: null` with a reason; an empty list returns `rows: 0`.
+
+Groups are ranked by count, with first appearance breaking ties. `top` defaults to 10 and accepts
+1–25. Null, booleans, finite numbers and strings up to 128 characters are valid group keys.
+`missingGroupRows` counts rows without a valid key; `otherRows` counts grouped rows omitted from
+the result. Above 1,000 tracked groups the list ranks tracked groups only;
+`untrackedGroupRows` (included in `otherRows`) counts rows whose key was not tracked.
+A summary cannot be combined with `fields`, `changes`, `changesOnly` or `watch`. It can be
+combined with an explicit cache age and with `maxChars`. Continue a cut summary with
+`more` unchanged, `result --summary '<json>'`, or the REST result endpoint's `summary`
+query parameter (the same JSON object encoded in the URL). Changing the view requires offset 0.
+
 A cut answer has `resultId`, `more` and `truncation`, independent of the site's `nextPage`/`hasMore`:
 `truncation` gives the same cut as counts (`shownItems`/`totalItems` for a list, `shownChars`,
 `totalChars` where measured, `capChars`, `resultId`), so a program need not read `truncated`'s
