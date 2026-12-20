@@ -18,9 +18,17 @@ export const SummarySchema = z
     rowsAt: pathSchema.optional().describe("path to the array; omit for a top-level array"),
     groupBy: pathSchema.optional().describe("group rows by one scalar field"),
     measure: pathSchema.optional().describe("finite numeric field for sum, mean, minimum and maximum"),
-    top: z.number().int().min(1).max(MAX_SUMMARY_GROUPS).optional().describe("groups to return; by count, default 10"),
+    orderBy: z
+      .enum(["count", "sum"])
+      .optional()
+      .describe("rank groups highest first, by count (default) or by measured sum"),
+    top: z.number().int().min(1).max(MAX_SUMMARY_GROUPS).optional().describe("groups to return, default 10"),
   })
-  .refine((v) => v.top === undefined || v.groupBy !== undefined, "top needs groupBy");
+  .refine(
+    (v) => (v.top === undefined && v.orderBy === undefined) || v.groupBy !== undefined,
+    "top and orderBy need groupBy",
+  )
+  .refine((v) => v.orderBy !== "sum" || v.measure !== undefined, "orderBy sum needs measure");
 export type SummaryView = z.infer<typeof SummarySchema>;
 
 type Key = string | number | boolean | null;
@@ -37,11 +45,19 @@ function add(acc: Stats, n: unknown) {
 }
 
 const knownNumber = (n: number) => (Number.isFinite(n) ? n : null);
+const totalOf = (s: Stats) => (s.n ? knownNumber(s.sum) : null);
+function rankBySum(a: Stats, b: Stats): number {
+  const x = totalOf(a);
+  const y = totalOf(b);
+  if (x === null) return y === null ? 0 : 1;
+  if (y === null) return -1;
+  return y > x ? 1 : y < x ? -1 : 0;
+}
 const show = (s: Stats, measure: boolean) => ({
   count: s.count,
   ...(measure && {
     numericCount: s.n,
-    sum: s.n ? knownNumber(s.sum) : null,
+    sum: totalOf(s),
     average: s.n ? knownNumber(s.sum / s.n) : null,
     min: knownNumber(s.min),
     max: knownNumber(s.max),
@@ -99,10 +115,10 @@ export function summarize(value: unknown, spec: SummaryView): unknown {
   }
   const base = { kind: "summary", rows: rows.length, totals: show(total, !!measure) };
   if (!by) return base;
-  // Stable sort preserves first occurrence for equal counts. Above the cardinality bound this is
+  // Stable sort preserves first occurrence for equal scores. Above the cardinality bound this is
   // a ranking of tracked groups only; the excluded observations are counted separately.
   const groups = [...grouped]
-    .sort((a, b) => b[1].count - a[1].count)
+    .sort((a, b) => (spec.orderBy === "sum" ? rankBySum(a[1], b[1]) : b[1].count - a[1].count))
     .slice(0, spec.top ?? 10)
     .map(([key, g]) => ({ key, ...show(g, !!measure) }));
   return {

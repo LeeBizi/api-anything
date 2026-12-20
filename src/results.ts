@@ -142,7 +142,7 @@ export function viewProblem(view: ResultView | undefined): string | undefined {
   if (view.summary !== undefined) {
     if (view.fields !== undefined) return "view.summary cannot be combined with view.fields";
     if (!SummarySchema.safeParse(view.summary).success)
-      return "invalid view.summary: use rowsAt, groupBy, measure (single paths), and top (1..25, requires groupBy)";
+      return "invalid view.summary: rowsAt, groupBy and measure are single paths; top (1..25) and orderBy need groupBy; orderBy=sum also needs measure";
   }
   if (view.fields !== undefined) {
     if (

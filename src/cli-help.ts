@@ -136,7 +136,7 @@ export const HELP: Readonly<Record<string, string>> = {
   request with credentials redacted.
   --json -         read the args object from stdin (at most 4 MiB); k=v args override its keys
   --fields a,b     project each extracted item (pick paths, including name=path); not site args
-  --summary <json> replace rows with counts and optional grouping/numeric stats (rowsAt, groupBy, measure, top)
+  --summary <json> replace rows with counts and optional grouping/numeric stats (rowsAt, groupBy, measure, orderBy, top)
   --max-chars n    data budget, 256 to 200000 JSON characters (default 20000)
   A cut answer has resultId, more and truncation: what was kept against the total and the cap, with
   no sentence to parse; retrieve the rest locally with api-anything result, not nextPage.
