@@ -43,4 +43,5 @@ export {
 } from "./spec.js";
 export { exportSite, listSites, loadSite, saveSite } from "./store.js";
 export type { SummaryView } from "./summary.js";
+export type { SummaryCoverage } from "./summary-pages.js";
 export type { CaptureResult, Exchange, StoredCookie, TriggerStep } from "./types.js";

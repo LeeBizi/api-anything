@@ -65,6 +65,7 @@ import { type Operation, type Paging, readbackName } from "./spec.js";
 import { status } from "./status.js";
 import { listResolved, listSites, loadSite, siteNotes } from "./store.js";
 import { SummarySchema } from "./summary.js";
+import { MAX_SUMMARY_PAGES } from "./summary-pages.js";
 import { VERSION } from "./version.js";
 import { badAddress, SHARED_NOTE } from "./vet.js";
 
@@ -397,6 +398,13 @@ const INPUT = {
     op: z.string().describe("operation name from list_operations"),
     args: z.record(z.string(), z.unknown()).optional().describe("param name -> value"),
     view: viewSchema.optional(),
+    summaryPages: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_SUMMARY_PAGES)
+      .optional()
+      .describe("opt in to a sequential page limit; requires view.summary and a locally installed paged read"),
     ...watchSchema,
     maxTier: z
       .union([z.literal(1), z.literal(2), z.literal(3)])
@@ -644,10 +652,10 @@ export interface ServerOptions {
 }
 
 /** Call options passed beside a tool's own input: REST's for both calls, and call_operation's maxTier. */
-export type CallExtra = Pick<CallOptions, "maxTier">;
+export type CallExtra = Pick<CallOptions, "maxTier" | "summaryPages">;
 
 type OpInput = { site: string; op: string; args?: Record<string, unknown>; view?: ResultView };
-type CallInput = OpInput & Watch;
+type CallInput = OpInput & Watch & Pick<CallOptions, "summaryPages">;
 type WriteInput = OpInput & { again?: boolean; idempotencyKey?: string; file?: unknown };
 
 /**
@@ -971,20 +979,26 @@ export function createToolset({
       }),
   );
 
-  const callOperation = ({ site, op, args = {}, view, ...rest }: CallInput, extra: CallExtra = {}): Promise<Reply> => {
+  const callOperation = (
+    { site, op, args = {}, view, summaryPages, ...rest }: CallInput,
+    extra: CallExtra = {},
+  ): Promise<Reply> => {
     const watch = watchOf(rest);
-    return asJob(callKey(site, op, args, view, watch, extra), READ_NOTE, async () => {
-      const got = await install(site);
-      if ("error" in got) return installFailed(site, got);
+    const callExtra = { ...extra, ...(summaryPages !== undefined ? { summaryPages } : {}) };
+    return asJob(callKey(site, op, args, view, watch, callExtra), READ_NOTE, async () => {
+      if (callExtra.summaryPages === undefined) {
+        const got = await install(site);
+        if ("error" in got) return installFailed(site, got);
+      }
       return callReply(
         site,
         op,
         args,
-        { tool: "call_operation", args: { site, op, args, ...(view ? { view } : {}), ...watch, ...extra } },
+        { tool: "call_operation", args: { site, op, args, ...(view ? { view } : {}), ...watch, ...callExtra } },
         undefined,
         view,
         watch,
-        extra,
+        callExtra,
       );
     });
   };
@@ -1042,7 +1056,7 @@ export function createToolset({
 
   const RESULT =
     "Returns {ok, class, data, tier, healed?, heal?, ms, reason?, next?, nextCall?, retry?, retryAfterMs?, write?, nextPage?, hasMore?}; a list of two or more records comes back as data {columns, rows} when that shortens the JSON (one row per item, null for a missing field); otherwise it stays a list. `reason` also explains a slow success. On failure follow `next` (nextCall is the same step as data, with the tool to use) at most once, then stop and report. `retry` says whether to send the same call again: safe, after_wait (retryAfterMs), after_fix (once the step is done) or no. An op that pages (list_operations: pages) answers nextPage, the value its paging param takes for the next page, and hasMore (false: the last page). A call that repaired the op (healed: true) says how in heal {strategy, changes}: tell the user it healed and what changed in its request (a human can undo it with api-anything revert <site> <op>). A call still running after about 25 s answers class pending with a job: call get_job with it. " +
-    " view {fields?, summary?, maxChars?} shapes output after classification/extraction, separately from site args. Summary returns counts and optional group or numeric statistics for this page only. A cut answer has resultId and more: call get_result with more to recover it locally, not nextPage (which skips to the site's next page). " +
+    " view {fields?, summary?, maxChars?} shapes output after classification/extraction, separately from site args. Summary returns counts and optional group or numeric statistics; use summaryPages only for multiple pages of a paged read and inspect summaryCoverage before reporting totals. A cut answer has resultId and more: call get_result with more to recover it locally, not nextPage (which skips to the site's next page). " +
     "A rate answer with budget: true is the site's own request budget, spent: nothing was sent; wait retryAfterMs. " +
     UNTRUSTED_NOTE;
 

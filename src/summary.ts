@@ -84,9 +84,14 @@ function isKey(k: unknown): k is Key {
   );
 }
 
-export function summarize(value: unknown, spec: SummaryView): unknown {
+export function summaryRows(value: unknown, spec: SummaryView): unknown[] | undefined {
   const rows = spec.rowsAt ? read(value, parsePath(spec.rowsAt)!) : value;
-  if (!Array.isArray(rows)) return { kind: "summary", rows: null, reason: "the selected value is not a list" };
+  return Array.isArray(rows) ? rows : undefined;
+}
+
+export function summarize(value: unknown, spec: SummaryView): unknown {
+  const rows = summaryRows(value, spec);
+  if (!rows) return { kind: "summary", rows: null, reason: "the selected value is not a list" };
   const measure = spec.measure ? parsePath(spec.measure)! : undefined;
   const by = spec.groupBy ? parsePath(spec.groupBy)! : undefined;
   const total = stats();

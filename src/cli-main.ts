@@ -207,6 +207,7 @@ const OPTIONS = {
   fields: { type: "string" },
   "max-chars": { type: "string" },
   summary: { type: "string" },
+  "summary-pages": { type: "string" },
   "max-age": { type: "string" },
   "min-interval": { type: "string" },
   changes: { type: "boolean" },
@@ -1166,6 +1167,12 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     throw new Fail(`--max-tier must be 1, 2 or 3, got "${v["max-tier"]}"`, "pass --max-tier 1, 2 or 3");
   const every = minInterval(v, "call");
   const view = await callView(v);
+  const count = v["summary-pages"];
+  if (count !== undefined && (!/^\d+$/.test(count) || v.dry))
+    throw new Fail(
+      "--summary-pages expects a page limit and cannot be used with --dry",
+      "see api-anything call --help",
+    );
   const watch = watchOptions(v, "call");
   let base: Record<string, unknown> = {};
   if (v.json) {
@@ -1184,7 +1191,8 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
   // It is marked as an agent's pull, so MCP keeps its writes hidden until a human runs pull.
   let pulled = false;
   try {
-    if (!loadSite(site)) pulled = !!(await (await load(import("./registry.js"))).pull(site, { by: "agent" }));
+    if (count === undefined && !loadSite(site))
+      pulled = !!(await (await load(import("./registry.js"))).pull(site, { by: "agent" }));
   } catch {
     // not shared, or refused: call() answers "no site" with its next step
   }
@@ -1233,6 +1241,7 @@ async function cmdCall({ v, pos }: Parsed): Promise<number> {
     minIntervalMs: every,
     ignoreCoolDown: v.force,
     view,
+    ...(count !== undefined ? { summaryPages: Number(count) } : {}),
     ...(Object.keys(files).length ? { files } : {}),
     ...watch,
   });
@@ -2157,6 +2166,7 @@ const COMMANDS: Record<string, { run: (p: Parsed) => number | Promise<number>; f
       "fields",
       "max-chars",
       "summary",
+      "summary-pages",
       "max-age",
       "min-interval",
       "changes",

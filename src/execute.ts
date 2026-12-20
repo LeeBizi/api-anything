@@ -64,6 +64,7 @@ import { LockBusy } from "./lock.js";
 import { derive, LookupFailed, sendDerived } from "./lookup.js";
 import { CleartextRefused, refuseCleartext } from "./proxy.js";
 import {
+  MAX_RESULT_CHARS,
   projectView,
   type ResultCursor,
   type ResultView,
@@ -101,6 +102,7 @@ import {
   watchKey,
 } from "./snapshots.js";
 import { type Operation, readbackName, type Site } from "./spec.js";
+import { collectSummaryPages, MAX_SUMMARY_PAGES, type SummaryCoverage } from "./summary-pages.js";
 import { badAddress } from "./vet.js";
 import { bareCall, coolStep, type Wall, wallSaid, wallStep } from "./wall.js";
 
@@ -144,6 +146,8 @@ export interface CallOptions {
   callOnly?: boolean;
   /** Shape the classified, extracted answer, never the site's arguments or stored recipe. */
   view?: ResultView;
+  /** Opt in to a bounded sequential summary of a paged read. Always plain HTTP and no healing. */
+  summaryPages?: number;
   /**
    * reads: answer from the last ok answer of the same site, op and args (defaults filled) when it is
    * at most this old, sending nothing (`cached`, `ageMs`); a call that sends keeps its ok answer for the next
@@ -260,6 +264,7 @@ export interface CallResult {
   nextPage?: string | number;
   /** true with nextPage; false when the site's answer says this is the last page; absent when it says neither */
   hasMore?: boolean;
+  summaryCoverage?: SummaryCoverage;
   tier?: Tier;
   healed?: boolean;
   /**
@@ -1779,7 +1784,52 @@ export async function call(
   args: Record<string, unknown> = {},
   opts: CallOptions = {},
 ): Promise<CallResult> {
+  if (opts.summaryPages !== undefined) return callSummaryPages(siteName, opName, args, opts);
   return callOperation(siteName, opName, args, opts);
+}
+
+async function callSummaryPages(
+  site: string,
+  name: string,
+  args: Record<string, unknown>,
+  opts: CallOptions,
+): Promise<CallResult> {
+  const t0 = Date.now();
+  const invalid = (reason: string): CallResult => ({ ok: false, class: "input", reason, ms: Date.now() - t0 });
+  const max = opts.summaryPages!;
+  if (!Number.isInteger(max) || max < 1 || max > MAX_SUMMARY_PAGES)
+    return invalid(`summaryPages must be an integer from 1 to ${MAX_SUMMARY_PAGES}`);
+  const problem = viewProblem(opts.view);
+  if (problem || !opts.view?.summary) return invalid(problem ?? "summaryPages needs view.summary");
+  if (opts.maxAgeMs !== undefined || opts.watch !== undefined || opts.changes || opts.changesOnly)
+    return invalid("summaryPages cannot use cache or watch options");
+  if (opts.allowWrites || opts.again || opts.files || opts.ignoreCoolDown || opts.idempotencyKey !== undefined)
+    return invalid("summaryPages accepts only an ordinary paged read");
+  if (opts.maxTier !== undefined && opts.maxTier !== 1) return invalid("summaryPages only supports maxTier 1");
+  const found = resolveCall(site, name);
+  if ("ok" in found) return { ...found, ms: Date.now() - t0 };
+  const op = found.op;
+  if (!op.readOnly || !op.paging) return invalid("summaryPages requires a read with declared paging");
+  const paging = op.paging;
+  let start = args;
+  if (!paging.next) {
+    const p = withDefaults(op, args)[paging.param];
+    const current = typeof p === "number" || (typeof p === "string" && /^\d+$/.test(p)) ? Number(p) : NaN;
+    if (!Number.isSafeInteger(current) || current < 0)
+      return invalid(`give a non-negative integer starting value for ${paging.param}`);
+    start = { ...args, [paging.param]: current };
+  }
+  const pageOptions: CallOptions = {
+    callOnly: true,
+    maxTier: 1,
+    minIntervalMs: opts.minIntervalMs,
+    fetchImpl: opts.fetchImpl,
+    timeoutMs: Math.min(opts.timeoutMs ?? 12_000, 12_000),
+    view: { maxChars: MAX_RESULT_CHARS },
+  };
+  return collectSummaryPages(paging, start, max, opts.view, (pageArgs) =>
+    run(found.site, op, pageArgs, pageOptions, { theirs: found.theirs, source: found.source }, Date.now()),
+  );
 }
 
 async function callOperation(

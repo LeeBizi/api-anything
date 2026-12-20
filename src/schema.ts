@@ -146,6 +146,18 @@ export const CALL_RESULT_SCHEMA: JsonSchema = object(
     write: WRITE,
     nextPage: { anyOf: [str, num] },
     hasMore: bool,
+    summaryCoverage: object(
+      {
+        pagesRead: count,
+        pagesAttempted: count,
+        maxPages: count,
+        rows: count,
+        complete: bool,
+        stop: str,
+        failureClass: CLASS,
+      },
+      ["pagesRead", "pagesAttempted", "maxPages", "rows", "complete", "stop"],
+    ),
     truncated: str,
     truncation: TRUNCATION,
     resultId: str,

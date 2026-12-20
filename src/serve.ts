@@ -210,6 +210,7 @@ function requestFor(tool: unknown, args: unknown, has: { writes: boolean; learn:
         args: isObject(a.args) ? a.args : {},
         ...(a.view !== undefined ? { view: a.view } : {}),
         ...(a.maxTier !== undefined ? { maxTier: a.maxTier } : {}),
+        ...(kind === "call" && a.summaryPages !== undefined ? { summaryPages: a.summaryPages } : {}),
       };
       return { method: "POST", path: `/v1/${kind}/${seg(site)}/${seg(op)}`, body };
     }
@@ -278,6 +279,7 @@ const CallBody = z.strictObject({
   ...WATCH,
 });
 // a write is never cached or compared: the watch fields are taken, as in a read's body, and ignored
+const ReadBody = CallBody.extend({ summaryPages: z.unknown().optional() });
 const WriteBody = CallBody.extend({
   again: z.unknown().optional(),
   idempotencyKey: z.unknown().optional(),
@@ -475,13 +477,19 @@ export async function serve(o: ServeOptions = {}): Promise<Served> {
       if (what === "write" && !tools.callWrite) throw new HttpError(404, "not found: writes need serve --allow-writes");
       only("POST");
       const raw = objectBody(await readBody(req));
-      const parsed: z.infer<typeof WriteBody> = parse(what === "write" ? WriteBody : CallBody, raw);
-      const { maxTier, args, view, again, idempotencyKey, file } = parsed;
+      const parsed: z.infer<typeof WriteBody> & z.infer<typeof ReadBody> =
+        what === "write" ? parse(WriteBody, raw) : parse(ReadBody, raw);
+      const { maxTier, args, view, again, idempotencyKey, file, summaryPages } = parsed;
       const extra = maxTier ? { maxTier } : {};
       if (what === "call") {
-        const value = input("call_operation", { site: a, op: b, args, view, ...watchIn(parsed) }) as Parameters<
-          typeof tools.callOperation
-        >[0];
+        const value = input("call_operation", {
+          site: a,
+          op: b,
+          args,
+          view,
+          summaryPages,
+          ...watchIn(parsed),
+        }) as Parameters<typeof tools.callOperation>[0];
         return answer(res, await tools.callOperation(value, extra));
       }
       const value = input("call_write_operation", {

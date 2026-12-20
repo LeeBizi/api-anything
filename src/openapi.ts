@@ -125,6 +125,7 @@ export interface OpenApiOptions {
 export function openApiDocument(tools: Toolset, o: OpenApiOptions): JsonSchema {
   const callProps = (tools.schema("call_operation")?.properties ?? {}) as Record<string, JsonSchema>;
   const view = callProps.view ?? { type: "object" };
+  const summaryPages = callProps.summaryPages ? { summaryPages: callProps.summaryPages } : {};
   const watch = Object.fromEntries(WATCH_KEYS.flatMap((k) => (callProps[k] ? [[k, callProps[k]]] : [])));
   const writeBody: JsonSchema = {
     type: "object",
@@ -137,7 +138,7 @@ export function openApiDocument(tools: Toolset, o: OpenApiOptions): JsonSchema {
   };
   const callBody: JsonSchema = {
     ...writeBody,
-    properties: { ...(writeBody.properties as JsonSchema), ...watch },
+    properties: { ...(writeBody.properties as JsonSchema), ...summaryPages, ...watch },
   };
   const result = { $ref: "#/components/schemas/CallResult" };
   const site = pathParam("site", "a site name from GET /v1/sites");
@@ -313,7 +314,13 @@ export function openApiDocument(tools: Toolset, o: OpenApiOptions): JsonSchema {
           description: cut(description, DESCRIPTION_MAX),
           requestBody: body({
             type: "object",
-            properties: { args: inputSchema(operation, { stripExamples: true }), view, maxTier: MAX_TIER, ...watch },
+            properties: {
+              args: inputSchema(operation, { stripExamples: true }),
+              view,
+              maxTier: MAX_TIER,
+              ...summaryPages,
+              ...watch,
+            },
             ...(hasRequired ? { required: ["args"] } : {}),
             additionalProperties: false,
           }),
