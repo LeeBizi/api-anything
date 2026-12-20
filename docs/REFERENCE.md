@@ -815,6 +815,28 @@ combined with an explicit cache age and with `maxChars`. Continue a cut summary 
 `more` unchanged, `result --summary '<json>'`, or the REST result endpoint's `summary`
 query parameter (the same JSON object encoded in the URL). Changing the view requires offset 0.
 
+To deliberately summarize **more than one page** of a locally installed, paged read, add
+`--summary-pages 3` (or `summaryPages: 3` next to `view` in a library, MCP or REST call):
+
+```sh
+api-anything call <site> <op> --summary '{"groupBy":"state"}' --summary-pages 3
+```
+
+The limit is 1–10 page attempts. Pages are fetched sequentially with normal pacing and
+cool-downs, over plain HTTP, with no healing, catalog lookup or browser fallback. Numeric paging uses
+the specified starting page or the operation's default; cursor paging uses only its declared
+cursor argument, never a new address from the response. The scan does not mix in a clipped page,
+a repeated page or a page that would exceed 10,000 rows. It stops on a failure; a later failure
+keeps only already collected pages. There are no implicit retries after a failed page. Cache and
+watch options cannot be used with this mode.
+
+Always check `summaryCoverage` before using totals. It records `pagesRead`, `pagesAttempted`,
+`maxPages`, `rows`, `complete` and `stop`. The two terminal observations are an explicit
+cursor end (`end`) and an empty numbered page (`empty_page`, the latter is a convention, not a
+site-wide total). Coverage starts at the requested page, does not deduplicate overlapping rows,
+and is not a snapshot of changes that happen during the scan. A cap, a failure, a missing cursor
+or a repeated page/cursor is incomplete even if the request returns a useful partial summary.
+
 A cut answer has `resultId`, `more` and `truncation`, independent of the site's `nextPage`/`hasMore`:
 `truncation` gives the same cut as counts (`shownItems`/`totalItems` for a list, `shownChars`,
 `totalChars` where measured, `capChars`, `resultId`), so a program need not read `truncated`'s
