@@ -81,10 +81,40 @@ test("group identities keep types separate, ignore inherited values and bound tr
   assert.equal(b.otherRows, 1_009);
 });
 
+test("orderBy sum ranks by total, preserves ties, and puts missing numeric data after negative sums", () => {
+  const rows = [
+    { type: "zip", count: 2 },
+    { type: "zip", count: 3 },
+    { type: "zip", count: 4 },
+    { type: "msi", count: 30 },
+    { type: "tar", count: 15 },
+    { type: "tar", count: 15 },
+    { type: "missing", count: "1000" },
+    { type: "negative", count: -1 },
+    { type: "zero", count: 0 },
+  ];
+  const keys = (summary: unknown) => (summary as { groups: { key: string }[] }).groups.map(({ key }) => key);
+  const base = { groupBy: "type", measure: "count" };
+  assert.deepEqual(keys(summarize(rows, { ...base, top: 3 })), ["zip", "tar", "msi"]);
+  assert.deepEqual(keys(summarize(rows, { ...base, top: 3, orderBy: "count" })), ["zip", "tar", "msi"]);
+  assert.deepEqual(keys(summarize(rows, { ...base, orderBy: "sum" })), [
+    "msi",
+    "tar",
+    "zip",
+    "zero",
+    "negative",
+    "missing",
+  ]);
+  assert.deepEqual(keys(summarize(rows, { ...base, top: 1, orderBy: "sum" })), ["msi"]);
+});
+
 test("invalid inputs do not become paths or get silently stripped by the batch schema", async () => {
   assert.match(viewProblem({ summary: { groupBy: "items[*].status" } })!, /invalid/);
   assert.match(viewProblem({ summary: { top: 0, groupBy: "status" } })!, /invalid/);
   assert.match(viewProblem({ summary: { top: 2 } })!, /invalid/);
+  assert.match(viewProblem({ summary: { orderBy: "sum", groupBy: "state" } })!, /invalid/);
+  assert.match(viewProblem({ summary: { orderBy: "sum", measure: "id" } })!, /invalid/);
+  assert.match(viewProblem({ summary: { orderBy: "count" } })!, /invalid/);
   assert.match(viewProblem({ summary: {}, fields: ["id"] })!, /cannot be combined/);
   const denied = await call("does-not-exist", "list", {}, { view: { summary: {} }, changes: true });
   assert.equal(denied.class, "input");
@@ -94,8 +124,8 @@ test("invalid inputs do not become paths or get silently stripped by the batch s
 });
 
 test("a cut summary keeps its view through local and REST continuations", () => {
-  const rows = Array.from({ length: 15 }, (_, i) => ({ state: `${i}:${"x".repeat(50)}` }));
-  const summary = { groupBy: "state", top: 15 };
+  const rows = Array.from({ length: 15 }, (_, i) => ({ state: `${i}:${"x".repeat(50)}`, score: i }));
+  const summary = { groupBy: "state", measure: "score", top: 15, orderBy: "sum" as const };
   const full = projectView(rows, { summary });
   const result = resultView(rows, { summary, maxChars: 256 });
   assert.ok(result.more);
